@@ -624,7 +624,7 @@ export default function Exploration(props: Props) {
 					const d = it.density || 1
 					const nw = it.width / d
 					const nh = it.height / d
-					const s = Math.min(1, contentW / nw, maxH / nh)
+					const s = phone ? Math.min(1, contentW / nw) : Math.min(1, contentW / nw, maxH / nh) // phones: full width, keep ratio
 					const w = Math.max(1, Math.floor(nw * s))
 					return (
 						<figure key={it.id} style={{ margin: 0, width: w, maxWidth: "100%" }}>
