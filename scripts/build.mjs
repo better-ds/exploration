@@ -102,8 +102,12 @@ function parseName(rel) {
 	})
 
 	let date = null
+	let badDate = null
 	base = base.replace(/^(\d{4}-\d{2}-\d{2})(?:[\s_.-]+|$)/, (_, d) => {
-		date = d
+		const [y, m, day] = d.split("-").map(Number)
+		const t = new Date(Date.UTC(y, m - 1, day))
+		if (m >= 1 && m <= 12 && t.getUTCDate() === day) date = d
+		else badDate = d // e.g. 2026-22-03 — ignored for ordering, still removed from the title
 		return ""
 	})
 
@@ -116,7 +120,7 @@ function parseName(rel) {
 	let title = base.replace(/\s+/g, " ").trim()
 	if (!title.includes(" ") && title.includes("_")) title = title.replace(/_+/g, " ").trim()
 
-	return { title, rawTags, date, density }
+	return { title, rawTags, date, badDate, density }
 }
 
 function avgColor({ data, info }) {
@@ -312,6 +316,7 @@ async function processFile(file) {
 	}
 
 	const name = parseName(file.rel)
+	if (name.badDate) log(`  warning  ${file.rel}: "${name.badDate}" is not a valid date (YYYY-MM-DD) — using the upload date instead`)
 	const date = name.date || (await gitAddedDate(file.rel)) || stat.mtime.toISOString()
 	const url = (f) => (f ? `m/${hash}/${f}` : undefined)
 
