@@ -41,6 +41,7 @@ const COLORS = {
 	icon: "rgb(217, 217, 217)",
 	tile: "rgb(240, 240, 240)",
 	overlay: "rgb(255, 255, 255)",
+	selector: "rgb(222, 222, 222)",
 }
 const LAYOUT = {
 	paddingTop: 48,
@@ -66,6 +67,7 @@ const LABELS = {
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)"
 const MAX_COLUMNS = 6
 const MIN_COLUMN_WIDTH = 120
+const PICK_GAP = 2
 const FALLBACK_FONT = '"Söhne", "Inter", -apple-system, BlinkMacSystemFont, sans-serif'
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect
 const slug = (t: string) => t.toLowerCase().trim().replace(/\s+/g, "-")
@@ -126,7 +128,7 @@ const CSS = [
 	".xpl-tile{cursor:zoom-in;-webkit-tap-highlight-color:transparent;outline:none}",
 	".xpl-fade{animation:xpl-in .5s ease both}",
 	"@keyframes xpl-in{from{opacity:0}to{opacity:1}}",
-	"@media (prefers-reduced-motion:reduce){.xpl-fade{animation:none}}",
+	"@media (prefers-reduced-motion:reduce){.xpl-fade{animation:none}.xpl-ind{transition:none!important}}",
 ].join("\n")
 
 // ---------------------------------------------------------------- media (lazy)
@@ -430,6 +432,7 @@ export default function Exploration(props: Props) {
 	const [feed, setFeed] = useState<Feed>(() => (url ? { status: "loading", items: [], tags: [] } : DEMO_FEED))
 	const [tag, setTag] = useState<string | null>(null)
 	const [pickedCols, setPickedCols] = useState<number | null>(null)
+	const [slid, setSlid] = useState(false) // only animate the selector after a click
 	const [open, setOpen] = useState<number | null>(null)
 
 	// Remember each visitor's column choice
@@ -441,6 +444,7 @@ export default function Exploration(props: Props) {
 		} catch {}
 	}, [])
 	const pickCols = (n: number) => {
+		setSlid(true)
 		setPickedCols(n)
 		try {
 			window.localStorage.setItem("xpl-columns", String(n))
@@ -530,6 +534,8 @@ export default function Exploration(props: Props) {
 	const colW = (contentW - (cols - 1) * gap) / cols
 	// One column on a big screen: also keep each file within the screen height
 	const capH = cols === 1 && !phone ? Math.max(240, vh - L.stickyTop - 70) : Infinity
+	const pickW = Math.round(baseSize * 2)
+	const pickH = Math.round(baseSize * 1.7)
 
 	const register = useCallback((id: string, el: HTMLElement | null) => {
 		if (el) tiles.current.set(id, el)
@@ -572,12 +578,18 @@ export default function Exploration(props: Props) {
 			</div>
 			{!phone && <div style={{ height: wide ? 44 : 18 }} />}
 			{!phone && (
-				<div style={wide ? undefined : { display: "flex", flexWrap: "wrap", columnGap: 14 }}>
+				<div style={wide ? undefined : { display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 14 }}>
 					<div style={{ color: colors.muted }}>{labels.columns}</div>
-					{wide && <div style={{ height: "1.4em" }} />}
-					<div style={{ display: "flex", gap: 14 }}>
+					{wide && <div style={{ height: "0.9em" }} />}
+					<div role="group" aria-label={labels.columns} style={{ position: "relative", display: "flex", gap: PICK_GAP }}>
+						{/* Square behind the selected number — slides to the new one */}
+						<div
+							aria-hidden="true"
+							className="xpl-ind"
+							style={{ position: "absolute", left: 0, top: 0, width: pickW, height: pickH, borderRadius: 3, background: colors.selector, transform: "translateX(" + (cols - 1) * (pickW + PICK_GAP) + "px)", transition: slid ? "transform .45s cubic-bezier(0.22, 1, 0.36, 1)" : "none", pointerEvents: "none" }}
+						/>
 						{Array.from({ length: maxCols }, (_, i) => i + 1).map((n) => (
-							<button key={n} className="xpl-btn" aria-pressed={cols === n} aria-label={n === 1 ? "1 column" : n + " columns"} onClick={() => pickCols(n)} style={{ color: cols === n ? colors.text : colors.muted, fontVariantNumeric: "tabular-nums" }}>
+							<button key={n} className="xpl-btn" aria-pressed={cols === n} aria-label={n === 1 ? "1 column" : n + " columns"} onClick={() => pickCols(n)} style={{ position: "relative", width: pickW, height: pickH, display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 1, color: cols === n ? colors.text : colors.muted, fontVariantNumeric: "tabular-nums" }}>
 								{n}
 							</button>
 						))}
@@ -709,6 +721,7 @@ addPropertyControls(Exploration, {
 			icon: { type: ControlType.Color, title: "Icon off", defaultValue: COLORS.icon },
 			tile: { type: ControlType.Color, title: "Placeholder", defaultValue: COLORS.tile },
 			overlay: { type: ControlType.Color, title: "Backdrop", defaultValue: COLORS.overlay },
+			selector: { type: ControlType.Color, title: "Selector", defaultValue: COLORS.selector },
 		},
 	},
 	lightbox: {
