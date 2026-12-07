@@ -43,7 +43,7 @@ To remove or rename something, delete or rename the file there. The site updates
 | `Symbol for 2ex #CGI #art-direction.mp4` | tags **CGI** and **Art Direction**. Lowercase is auto-capitalised, your own capitals are kept, and `-` becomes a space |
 | `Motion/Loop study.gif` | a folder name inside `media/` also becomes a tag (**Motion**) |
 | `2024-05-01 Old identity #branding.jpg` | a date at the start sets the position in the feed |
-| `Poster #print@2x.png` | `@2x` makes **Source ratio** view show it at half its pixel size, for retina exports |
+| `Poster #print@2x.png` | `@2x` shows it at half its pixel size, for retina exports |
 | `_drafts/anything.png` | anything starting with `_` is ignored, so keep work in progress there |
 
 **Order:** newest first, by the date the file was first committed (or the date in the name).
@@ -70,10 +70,9 @@ Processed files are cached between runs, so only new uploads cost build time.
 Select **Exploration Feed** on the /exploration page:
 
 - **Feed URL**: your Pages address. Leave it empty to see demo content.
-- **Start view**: Grid or Source ratio.
 - **Sidebar**: tag filter and view switch.
 - **Font**: set to Söhne Buch 13 px.
-- **Layout**: top space, sticky offset, gaps, columns for desktop/tablet, tile ratio (1:1 · 4:5 · 3:4 · 16:9), tile fit. **Phone below** (790 px): phones always show original ratio, with no view switch.
+- **Layout**: top space, sticky offset, gaps, starting columns for desktop/tablet. Visitors pick 1–6 columns in the sidebar, and their choice is remembered. **Phone below** (790 px): phones always show one full-width column.
 - **Colors / Lightbox / Labels**: all text and colours are editable.
 
 Extras: tag links (`/exploration?tag=branding`), ← → keys and swipe inside the lightbox, Esc or click to close. Videos only play while visible.

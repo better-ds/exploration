@@ -51,16 +51,12 @@ const LAYOUT = {
 	columnsTablet: 2,
 	phoneWidth: 790,
 	sidebarMinWidth: 960,
-	tileAspect: "1",
-	tileFit: "cover",
-	sourceGap: 40,
 }
 const LIGHTBOX = { padding: 40, upscale: true, caption: true }
 const LABELS = {
 	tags: "Tags:",
 	all: "All",
-	grid: "Grid",
-	source: "Source ratio",
+	columns: "Columns:",
 	close: "Close",
 	soundOn: "Sound on",
 	soundOff: "Sound off",
@@ -68,6 +64,8 @@ const LABELS = {
 }
 
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)"
+const MAX_COLUMNS = 6
+const MIN_COLUMN_WIDTH = 140
 const FALLBACK_FONT = '"Söhne", "Inter", -apple-system, BlinkMacSystemFont, sans-serif'
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect
 const slug = (t: string) => t.toLowerCase().trim().replace(/\s+/g, "-")
@@ -191,9 +189,9 @@ function Caption(props: { item: Item; colors: typeof COLORS; pillSize: number; o
 	const { item, colors, pillSize, onTag } = props
 	if (!item.title && !item.tags.length) return null
 	return (
-		<figcaption style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginTop: 10, color: colors.caption }}>
-			<span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{item.title}</span>
-			<span style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, flexShrink: 0, maxWidth: "60%" }}>
+		<figcaption style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: "6px 12px", marginTop: 10, color: colors.caption }}>
+			{item.title && <span style={{ flex: "1 1 50%", minWidth: 0, overflowWrap: "break-word" }}>{item.title}</span>}
+			<span style={{ display: "flex", flexWrap: "wrap", gap: 6, maxWidth: "100%" }}>
 				{item.tags.map((t) => (
 					<button key={t} className="xpl-btn" onClick={() => onTag(t)} style={{ background: colors.pill, color: colors.pillText, fontSize: pillSize, lineHeight: 1, padding: "4px 7px 4px", borderRadius: 3, whiteSpace: "nowrap" }}>
 						{t}
@@ -201,23 +199,6 @@ function Caption(props: { item: Item; colors: typeof COLORS; pillSize: number; o
 				))}
 			</span>
 		</figcaption>
-	)
-}
-
-function ViewIcon({ kind, color }: { kind: "grid" | "source"; color: string }) {
-	return (
-		<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style={{ display: "block", flexShrink: 0 }}>
-			{kind === "grid" ? (
-				<g fill={color}>
-					<rect x="0" y="0" width="8" height="8" rx="1.5" />
-					<rect x="10" y="0" width="8" height="8" rx="1.5" />
-					<rect x="0" y="10" width="8" height="8" rx="1.5" />
-					<rect x="10" y="10" width="8" height="8" rx="1.5" />
-				</g>
-			) : (
-				<rect width="18" height="18" rx="2" fill={color} />
-			)}
-		</svg>
 	)
 }
 
@@ -403,7 +384,6 @@ function Lightbox(props: {
 
 type Props = {
 	feedUrl: string
-	defaultView: "grid" | "source"
 	showFilters: boolean
 	font?: React.CSSProperties
 	layout?: Partial<typeof LAYOUT>
@@ -421,7 +401,7 @@ type Props = {
  * @framerIntrinsicHeight 900
  */
 export default function Exploration(props: Props) {
-	const { feedUrl = "", defaultView = "grid", showFilters = true, style } = props
+	const { feedUrl = "", showFilters = true, style } = props
 	const L = { ...LAYOUT, ...(props.layout || {}) }
 	const colors = { ...COLORS, ...(props.colors || {}) }
 	const lb = { ...LIGHTBOX, ...(props.lightbox || {}) }
@@ -449,10 +429,23 @@ export default function Exploration(props: Props) {
 	const [vh, setVh] = useState(900)
 	const [feed, setFeed] = useState<Feed>(() => (url ? { status: "loading", items: [], tags: [] } : DEMO_FEED))
 	const [tag, setTag] = useState<string | null>(null)
-	const [view, setView] = useState<"grid" | "source">(defaultView)
+	const [pickedCols, setPickedCols] = useState<number | null>(null)
 	const [open, setOpen] = useState<number | null>(null)
 
-	useEffect(() => setView(defaultView), [defaultView])
+	// Remember each visitor's column choice
+	useEffect(() => {
+		if (isStatic) return
+		try {
+			const n = Number(window.localStorage.getItem("xpl-columns"))
+			if (n >= 1 && n <= MAX_COLUMNS) setPickedCols(n)
+		} catch {}
+	}, [])
+	const pickCols = (n: number) => {
+		setPickedCols(n)
+		try {
+			window.localStorage.setItem("xpl-columns", String(n))
+		} catch {}
+	}
 
 	// Measure own width (drives the responsive layout) and viewport height (caps source-ratio items)
 	useIsoLayoutEffect(() => {
@@ -530,11 +523,13 @@ export default function Exploration(props: Props) {
 	const gap = L.gap
 	const wide = showFilters ? width >= L.sidebarMinWidth : false
 	const contentW = wide ? (3 * (width - 3 * gap)) / 4 + 2 * gap : width
-	const phone = width < L.phoneWidth // phones: original ratio only, no view switch
-	const activeView = phone ? "source" : view
-	const cols = Math.max(1, Math.round(width >= L.sidebarMinWidth ? L.columns : L.columnsTablet))
-	const tileW = (contentW - (cols - 1) * gap) / cols
-	const aspect = L.tileAspect === "1" ? "1 / 1" : L.tileAspect.replace("/", " / ")
+	const phone = width < L.phoneWidth // phones: one full-width column
+	const maxCols = phone ? 1 : Math.max(1, Math.min(MAX_COLUMNS, Math.floor((contentW + gap) / (MIN_COLUMN_WIDTH + gap))))
+	const baseCols = pickedCols ?? (width >= L.sidebarMinWidth ? L.columns : L.columnsTablet)
+	const cols = phone ? 1 : Math.min(maxCols, Math.max(1, Math.round(baseCols)))
+	const colW = (contentW - (cols - 1) * gap) / cols
+	// One column on a big screen: also keep each file within the screen height
+	const capH = cols === 1 && !phone ? Math.max(240, vh - L.stickyTop - 70) : Infinity
 
 	const register = useCallback((id: string, el: HTMLElement | null) => {
 		if (el) tiles.current.set(id, el)
@@ -577,13 +572,16 @@ export default function Exploration(props: Props) {
 			</div>
 			{!phone && <div style={{ height: wide ? 44 : 18 }} />}
 			{!phone && (
-				<div style={{ display: "flex", alignItems: "center", gap: 40 }}>
-					{(["grid", "source"] as const).map((v) => (
-						<button key={v} className="xpl-btn" aria-pressed={view === v} onClick={() => setView(v)} style={{ display: "flex", alignItems: "center", gap: 16, color: view === v ? colors.text : colors.muted }}>
-							<ViewIcon kind={v} color={view === v ? colors.text : colors.icon} />
-							{v === "grid" ? labels.grid : labels.source}
-						</button>
-					))}
+				<div style={wide ? undefined : { display: "flex", flexWrap: "wrap", columnGap: 14 }}>
+					<div style={{ color: colors.muted }}>{labels.columns}</div>
+					{wide && <div style={{ height: "1.4em" }} />}
+					<div style={{ display: "flex", gap: 14 }}>
+						{Array.from({ length: maxCols }, (_, i) => i + 1).map((n) => (
+							<button key={n} className="xpl-btn" aria-pressed={cols === n} aria-label={n === 1 ? "1 column" : n + " columns"} onClick={() => pickCols(n)} style={{ color: cols === n ? colors.text : colors.muted, fontVariantNumeric: "tabular-nums" }}>
+								{n}
+							</button>
+						))}
+					</div>
 				</div>
 			)}
 		</div>
@@ -595,41 +593,28 @@ export default function Exploration(props: Props) {
 		content = <p style={{ margin: 0, color: colors.muted }}>Couldn’t load the feed ({feed.error}). Check the Feed URL.</p>
 	} else if (feed.status === "loading") {
 		content = (
-			<div style={{ display: "grid", gridTemplateColumns: "repeat(" + (phone ? 1 : cols) + ", minmax(0, 1fr))", columnGap: gap, rowGap: L.rowGap }}>
-				{Array.from({ length: phone ? 2 : cols * 2 }, (_, i) => (
-					<div key={i} style={{ aspectRatio: aspect, background: colors.tile }} />
+			<div style={{ display: "grid", gridTemplateColumns: "repeat(" + cols + ", minmax(0, 1fr))", columnGap: gap, rowGap: L.rowGap }}>
+				{Array.from({ length: Math.max(2, cols * 2) }, (_, i) => (
+					<div key={i} style={{ aspectRatio: "4 / 5", background: colors.tile }} />
 				))}
 			</div>
 		)
 	} else if (!items.length) {
 		content = <p style={{ margin: 0, color: colors.muted }}>{labels.empty}</p>
-	} else if (activeView === "grid") {
-		content = (
-			<div key={"g-" + activeTag} className="xpl-fade" style={{ display: "grid", gridTemplateColumns: "repeat(" + cols + ", minmax(0, 1fr))", columnGap: gap, rowGap: L.rowGap }}>
-				{items.map((it) => (
-					<figure key={it.id} style={{ margin: 0, minWidth: 0 }}>
-						<div {...tileProps(it)} style={{ position: "relative", width: "100%", aspectRatio: aspect, overflow: "hidden", background: it.color || colors.tile }}>
-							<Media item={it} fit={L.tileFit} sizes={Math.ceil(tileW) + "px"} isStatic={isStatic} />
-						</div>
-						<Caption item={it} colors={colors} pillSize={pillSize} onTag={selectTag} />
-					</figure>
-				))}
-			</div>
-		)
 	} else {
-		const maxH = Math.max(240, vh - L.stickyTop - 70)
 		content = (
-			<div key={"s-" + activeTag} className="xpl-fade" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: L.sourceGap }}>
+			<div key={"g-" + activeTag + "-" + cols} className="xpl-fade" style={{ display: "grid", gridTemplateColumns: "repeat(" + cols + ", minmax(0, 1fr))", columnGap: gap, rowGap: L.rowGap, alignItems: "start" }}>
 				{items.map((it) => {
 					const d = it.density || 1
 					const nw = it.width / d
 					const nh = it.height / d
-					const s = phone ? Math.min(1, contentW / nw) : Math.min(1, contentW / nw, maxH / nh) // phones: full width, keep ratio
-					const w = Math.max(1, Math.floor(nw * s))
+					// Original ratio, fills its column; files smaller than the column keep their size, aligned right
+					const maxW = Math.max(1, Math.floor(Math.min(nw, (capH * nw) / nh)))
+					const w = Math.min(maxW, colW)
 					return (
-						<figure key={it.id} style={{ margin: 0, width: w, maxWidth: "100%" }}>
+						<figure key={it.id} style={{ margin: 0, minWidth: 0, width: "100%", maxWidth: maxW, justifySelf: "end" }}>
 							<div {...tileProps(it)} style={{ position: "relative", width: "100%", aspectRatio: nw + " / " + nh, overflow: "hidden", background: it.color || colors.tile }}>
-								<Media item={it} fit="cover" sizes={w + "px"} isStatic={isStatic} />
+								<Media item={it} fit="cover" sizes={Math.ceil(w) + "px"} isStatic={isStatic} />
 							</div>
 							<Caption item={it} colors={colors} pillSize={pillSize} onTag={selectTag} />
 						</figure>
@@ -677,7 +662,7 @@ export default function Exploration(props: Props) {
 						fontStyle={fontStyle}
 						labels={labels}
 						opts={lb}
-						tileFit={activeView === "grid" ? L.tileFit : "cover"}
+						tileFit="cover"
 						pillSize={pillSize}
 					/>,
 					document.body
@@ -696,7 +681,6 @@ addPropertyControls(Exploration, {
 		placeholder: "https://you.github.io/exploration/",
 		description: "Your GitHub Pages address. Empty = demo content.",
 	},
-	defaultView: { type: ControlType.Enum, title: "Start view", options: ["grid", "source"], optionTitles: ["Grid", "Source"], defaultValue: "grid", displaySegmentedControl: true },
 	showFilters: { type: ControlType.Boolean, title: "Sidebar", defaultValue: true },
 	font: { type: ControlType.Font, title: "Font", controls: "extended", defaultFontType: "sans-serif", defaultValue: { fontSize: 13, lineHeight: "1.4em", letterSpacing: "-0.01em" } },
 	layout: {
@@ -707,13 +691,10 @@ addPropertyControls(Exploration, {
 			stickyTop: { type: ControlType.Number, title: "Sticky top", defaultValue: LAYOUT.stickyTop, min: 0, max: 400, step: 1, unit: "px" },
 			gap: { type: ControlType.Number, title: "Gap", defaultValue: LAYOUT.gap, min: 0, max: 100, step: 1, unit: "px" },
 			rowGap: { type: ControlType.Number, title: "Row gap", defaultValue: LAYOUT.rowGap, min: 0, max: 200, step: 1, unit: "px" },
-			columns: { type: ControlType.Number, title: "Columns", defaultValue: LAYOUT.columns, min: 1, max: 6, step: 1, displayStepper: true },
+			columns: { type: ControlType.Number, title: "Columns", defaultValue: LAYOUT.columns, min: 1, max: 6, step: 1, displayStepper: true, description: "Starting columns. Visitors can switch 1–6." },
 			columnsTablet: { type: ControlType.Number, title: "Tablet", defaultValue: LAYOUT.columnsTablet, min: 1, max: 4, step: 1, displayStepper: true },
-			phoneWidth: { type: ControlType.Number, title: "Phone below", defaultValue: LAYOUT.phoneWidth, min: 0, max: 2000, step: 10, unit: "px", description: "Narrower than this: original ratio only, no view switch." },
+			phoneWidth: { type: ControlType.Number, title: "Phone below", defaultValue: LAYOUT.phoneWidth, min: 0, max: 2000, step: 10, unit: "px", description: "Narrower than this: one full-width column, no column switch." },
 			sidebarMinWidth: { type: ControlType.Number, title: "Sidebar from", defaultValue: LAYOUT.sidebarMinWidth, min: 400, max: 2000, step: 10, unit: "px" },
-			tileAspect: { type: ControlType.Enum, title: "Tile ratio", options: ["1", "4/5", "3/4", "16/9"], optionTitles: ["1:1", "4:5", "3:4", "16:9"], defaultValue: LAYOUT.tileAspect },
-			tileFit: { type: ControlType.Enum, title: "Tile fit", options: ["cover", "contain"], optionTitles: ["Fill", "Fit"], defaultValue: LAYOUT.tileFit, displaySegmentedControl: true },
-			sourceGap: { type: ControlType.Number, title: "Source gap", defaultValue: LAYOUT.sourceGap, min: 0, max: 300, step: 1, unit: "px" },
 		},
 	},
 	colors: {
