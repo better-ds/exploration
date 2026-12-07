@@ -65,7 +65,7 @@ const LABELS = {
 
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)"
 const MAX_COLUMNS = 6
-const MIN_COLUMN_WIDTH = 140
+const MIN_COLUMN_WIDTH = 120
 const FALLBACK_FONT = '"Söhne", "Inter", -apple-system, BlinkMacSystemFont, sans-serif'
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect
 const slug = (t: string) => t.toLowerCase().trim().replace(/\s+/g, "-")
